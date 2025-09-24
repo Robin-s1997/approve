@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: approval-service
+  jackson:
+    serialization:
+      WRITE_DATES_AS_TIMESTAMPS: false
+
+# 你需要根据实际数据库信息填充以下数据源配置
+# spring:
+#   datasource:
+#     url: jdbc:mysql://localhost:3306/your_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
+#     username: root
+#     password: root
+#     driver-class-name: com.mysql.cj.jdbc.Driver
+
+mybatis:
+  mapper-locations: classpath*:mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true

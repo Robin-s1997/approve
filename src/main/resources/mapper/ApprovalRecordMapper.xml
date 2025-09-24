@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.approval.mapper.ApprovalRecordMapper">
+
+    <resultMap id="ApprovalRecordResultMap" type="com.example.approval.model.ApprovalRecord">
+        <id property="id" column="id"/>
+        <result property="ruleId" column="rule_id"/>
+        <result property="status" column="status"/>
+        <result property="userId" column="user_id"/>
+        <result property="userName" column="user_name"/>
+        <result property="remark" column="remark"/>
+        <result property="opinion" column="opinion"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="creatorFlag" column="creator_flag"/>
+    </resultMap>
+
+    <!-- 审批历史：提交记录(creator_flag=1且status=1) + 审批结果(status IN (2,3)) -->
+    <select id="listSubmitApproveRejectHistory" parameterType="long" resultMap="ApprovalRecordResultMap">
+        SELECT id, rule_id, status, user_id, user_name, remark, opinion, create_time, update_time, creator_flag
+        FROM approval_record
+        WHERE rule_id = #{ruleId}
+          AND (
+              (creator_flag = 1 AND status = 1)
+              OR status IN (2, 3)
+          )
+        ORDER BY create_time DESC
+    </select>
+
+    <!-- 节点2（待审批名单）：审批人记录（creator_flag=2）且状态待审批 -->
+    <select id="listPendingApprovers" parameterType="long" resultMap="ApprovalRecordResultMap">
+        SELECT id, rule_id, status, user_id, user_name, remark, opinion, create_time, update_time, creator_flag
+        FROM approval_record
+        WHERE rule_id = #{ruleId}
+          AND creator_flag = 2
+          AND status = 1
+        ORDER BY create_time ASC
+    </select>
+
+    <!-- 节点2（已审批详情）：审批人记录（creator_flag=2）且状态通过或驳回 -->
+    <select id="listFinishedApprovals" parameterType="long" resultMap="ApprovalRecordResultMap">
+        SELECT id, rule_id, status, user_id, user_name, remark, opinion, create_time, update_time, creator_flag
+        FROM approval_record
+        WHERE rule_id = #{ruleId}
+          AND creator_flag = 2
+          AND status IN (2, 3)
+        ORDER BY update_time DESC
+    </select>
+
+    <!-- 最近一次提交记录（提交者） -->
+    <select id="selectLatestSubmitRecord" parameterType="long" resultMap="ApprovalRecordResultMap">
+        SELECT id, rule_id, status, user_id, user_name, remark, opinion, create_time, update_time, creator_flag
+        FROM approval_record
+        WHERE rule_id = #{ruleId}
+          AND creator_flag = 1
+          AND status = 1
+        ORDER BY create_time DESC
+        LIMIT 1
+    </select>
+
+    <!-- 将上一轮未审批完成的审批人记录标记为上一轮（creator_flag=3） -->
+    <update id="markOldPendingApproversAsPrevious" parameterType="long">
+        UPDATE approval_record
+        SET creator_flag = 3
+        WHERE rule_id = #{ruleId}
+          AND creator_flag = 2
+          AND status = 1
+    </update>
+
+    <!-- 插入单条审批记录 -->
+    <insert id="insertApprovalRecord" parameterType="com.example.approval.model.ApprovalRecord" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO approval_record
+        (rule_id, status, user_id, user_name, remark, opinion, create_time, update_time, creator_flag)
+        VALUES
+        (#{ruleId}, #{status}, #{userId}, #{userName}, #{remark}, #{opinion}, #{createTime}, #{updateTime}, #{creatorFlag})
+    </insert>
+
+    <!-- 批量插入审批人待审批记录 -->
+    <insert id="batchInsertApprovalRecords" parameterType="java.util.List">
+        INSERT INTO approval_record
+        (rule_id, status, user_id, user_name, remark, opinion, create_time, update_time, creator_flag)
+        VALUES
+        <foreach collection="records" item="item" separator=",">
+            (#{item.ruleId}, #{item.status}, #{item.userId}, #{item.userName}, #{item.remark}, #{item.opinion}, #{item.createTime}, #{item.updateTime}, #{item.creatorFlag})
+        </foreach>
+    </insert>
+
+    <!-- 查找当前轮该审批人的待审批记录 -->
+    <select id="selectPendingApprover" resultMap="ApprovalRecordResultMap">
+        SELECT id, rule_id, status, user_id, user_name, remark, opinion, create_time, update_time, creator_flag
+        FROM approval_record
+        WHERE rule_id = #{ruleId}
+          AND user_id = #{userId}
+          AND creator_flag = 2
+          AND status = 1
+        LIMIT 1
+    </select>
+
+    <!-- 更新审批记录状态并写入意见与更新时间 -->
+    <update id="updateRecordStatus">
+        UPDATE approval_record
+        SET status = #{status},
+            opinion = #{opinion},
+            remark = #{remark},
+            update_time = #{updateTime}
+        WHERE id = #{id}
+    </update>
+
+    <!-- 统计当前轮待审批的审批人数量 -->
+    <select id="countPendingApprovers" resultType="int">
+        SELECT COUNT(1)
+        FROM approval_record
+        WHERE rule_id = #{ruleId}
+          AND creator_flag = 2
+          AND status = 1
+    </select>
+
+    <!-- 统计当前轮已驳回的审批人数量 -->
+    <select id="countRejects" resultType="int">
+        SELECT COUNT(1)
+        FROM approval_record
+        WHERE rule_id = #{ruleId}
+          AND creator_flag = 2
+          AND status = 3
+    </select>
+
+</mapper>
